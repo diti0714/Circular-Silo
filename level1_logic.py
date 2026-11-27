@@ -28,7 +28,7 @@ def _item(name, answer, clues, why, relic=False):
 
 def image_filename(name):
     """The picture file for an object, e.g. "Hand-crank radio" -> "hand_crank_radio.png"."""
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") + ".jpg"
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") + ".png"
 
 
 # Ordinary objects from the scavenging team --------------------------------------
@@ -147,6 +147,10 @@ class Level1:
         self.awaiting_next = False   # True between a decision and the next object
         self.complete = False
         self._recent = []
+        self.state.setdefault("hint_pouch", [])
+        self.hint_target = None      # the destination a Relic Wisdom hint has pointed to for this object
+        self._hint_given = None      # (pouch index, hint) used on this object, so leaving can give it back
+        self.hints_used = 0
 
         # stats for the end-of-level screen
         self.sorted = 0
@@ -170,9 +174,47 @@ class Level1:
         self._recent.append(self.current["name"])
         self._recent = self._recent[-RECENT_MEMORY:]
         self.awaiting_next = False
+        self.hint_target = None
+        self._hint_given = None
         if self.current["relic"]:
             self.relics_seen += 1
         return self.current
+
+    # ---- Relic Wisdom (the Compass shows where an object goes; the Data drive can do the same) -------
+    HINT_TYPES = ("sort_hint", "player_choice")
+
+    def hint_usable(self, hint_type):
+        return (hint_type in self.HINT_TYPES and self.current is not None and not self.awaiting_next
+                and self.hint_target is None)
+
+    def use_hint(self, pouch_index, choice=None):
+        """Use a hint from the pouch on the current object. Returns {"ok": bool, "message": str}."""
+        pouch = self.state["hint_pouch"]
+        if not 0 <= pouch_index < len(pouch):
+            return {"ok": False, "message": "There is no hint there."}
+        hint = pouch[pouch_index]
+        if hint["type"] not in self.HINT_TYPES:
+            return {"ok": False, "message": f"{hint['relic']} wisdom can't help with sorting. Keep it for later."}
+        if self.current is None or self.awaiting_next:
+            return {"ok": False, "message": "There is no object to use it on."}
+        if self.hint_target is not None:
+            return {"ok": False, "message": "You already have a hint for this object."}
+        pouch.pop(pouch_index)
+        self._hint_given = (pouch_index, hint)
+        self.hint_target = self.current["answer"]
+        self.hints_used += 1
+        return {"ok": True, "target": self.hint_target,
+                "message": f"{hint['relic']} wisdom: send this one to {DESTINATIONS[self.hint_target]} "
+                           f"({self.hint_target.upper()})."}
+
+    def abandon(self):
+        """The player leaves mid-object: a hint used on it is given back."""
+        if self._hint_given is not None and not self.awaiting_next:
+            index, hint = self._hint_given
+            self.state["hint_pouch"].insert(min(index, len(self.state["hint_pouch"])), hint)
+            self.hints_used -= 1
+        self._hint_given = None
+        self.hint_target = None
 
     def decide(self, choice):
         """Apply the player's decision to the current object and return the result."""

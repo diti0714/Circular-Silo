@@ -8,6 +8,7 @@ import pygame
 from level1 import (BAD, BG_YELLOW, CARD_START_X, DARK_OLIVE, FADED, GOLD, GOOD, HEIGHT, LIGHT_GOLD,
                     OLIVE_GREEN, PANEL, WIDTH, Btn, draw_gear, draw_text, draw_top_bar, fit_font, item_image,
                     wrap_text)
+from hintscreen import hint_screen
 from level2_logic import DROPBACK_BELOW, LEVEL_START, Level2
 from settings import get_font
 
@@ -101,12 +102,28 @@ def draw_feedback(surface, fonts, result, next_btn, mouse):
         draw_text(surface, line, fonts["small"], DARK_OLIVE, (panel.x + 20, panel.y + 46 + i * 21))
 
 
-def draw_hint(surface, fonts):
+def draw_hint(surface, fonts, level=None, notice=None):
+    """The help panel. A Relic Wisdom message (from the hint button) is shown in it until it no longer applies."""
     panel = pygame.Rect(80, 478, 1040, 110)
+    message, good = None, True
+    if notice:
+        message, good = notice["text"], notice["good"]
+    elif level is not None and level.hint_note:
+        message = level.hint_note["text"]
+    elif level is not None and level.hint_this_one:
+        message = "Your hint pointed to this object: it has the most usable parts. Look closely."
+    if message:
+        pygame.draw.rect(surface, PANEL, panel)
+        pygame.draw.rect(surface, GOOD if good else BAD, panel, width=3)
+        for i, line in enumerate(wrap_text(message, fonts["small"], panel.w - 40)[:2]):
+            draw_text(surface, line, fonts["small"], DARK_OLIVE, (panel.x + 20, panel.y + 14 + i * 26))
+        draw_text(surface, "[1-5] select   [I] inspect   [T] hint   [ENTER] recover   [N] nothing usable   [ESC] menu",
+                  fonts["tiny"], OLIVE_GREEN, (panel.centerx, panel.y + 84), "center")
+        return
     pygame.draw.rect(surface, FADED, panel, width=3)
     draw_text(surface, "Select the parts that can still be used, then recover them.", fonts["small"], DARK_OLIVE,
               (panel.centerx, panel.y + 36), "center")
-    draw_text(surface, "[1-5] select     [I] inspect     [ENTER] recover     [N] nothing usable     [ESC] menu",
+    draw_text(surface, "[1-5] select   [I] inspect   [T] relic hint   [ENTER] recover   [N] nothing usable   [ESC] menu",
               fonts["small"], OLIVE_GREEN, (panel.centerx, panel.y + 70), "center")
 
 
@@ -182,9 +199,11 @@ def run_level_2(window, state):
     obj = level.next_object()
     inspected = False
     result = None
+    notice = None          # a refusal from the hint screen, shown in the bottom panel
     card_x = CARD_START_X
     t = 0
 
+    hint_btn = Btn((45, 348, 340, 38), "HINT [T]")
     inspect_btn = Btn((420, 345, 200, 40), "INSPECT [I]")
     recover_btn = Btn((640, 345, 240, 40), "RECOVER [ENTER]")
     nothing_btn = Btn((900, 345, 240, 40), "NOTHING USABLE [N]")
@@ -215,6 +234,8 @@ def run_level_2(window, state):
                         action = ("confirm",)
                     elif event.key == pygame.K_n:
                         action = ("nothing",)
+                    elif event.key == pygame.K_t:
+                        action = ("hint",)
                 elif event.key in (pygame.K_SPACE, pygame.K_RETURN):
                     action = ("next",)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -225,6 +246,8 @@ def run_level_2(window, state):
                         action = ("confirm",)
                     elif nothing_btn.hit(event.pos):
                         action = ("nothing",)
+                    elif hint_btn.hit(event.pos):
+                        action = ("hint",)
                     for i in range(len(obj["parts"])):
                         if chip_rect(i).collidepoint(event.pos):
                             action = ("toggle", i)
@@ -233,9 +256,14 @@ def run_level_2(window, state):
 
         if action and ready:
             kind = action[0]
+            if kind != "hint":
+                notice = None
             if result is None:
                 if kind == "inspect":
                     inspected = True
+                elif kind == "hint":
+                    shown = hint_screen(window, fonts, level, clock, cant_help="recovery")
+                    notice = shown if (shown and not shown["good"]) else None   # a good hint lives in the level
                 elif kind == "toggle":
                     level.toggle(action[1])
                 elif kind == "confirm":
@@ -252,6 +280,7 @@ def run_level_2(window, state):
                 obj = level.next_object()
                 inspected = False
                 result = None
+                notice = None
                 card_x = CARD_START_X
 
         # ---- update -----------------------------------------------------------
@@ -281,11 +310,13 @@ def run_level_2(window, state):
         inspect_btn.draw(window, fonts, mouse, enabled=active)
         recover_btn.draw(window, fonts, mouse, enabled=active)
         nothing_btn.draw(window, fonts, mouse, enabled=active)
+        hint_btn.label = f"HINT [T] x{len(state['hint_pouch'])}"
+        hint_btn.draw(window, fonts, mouse, enabled=active and bool(state["hint_pouch"]))
 
         draw_storage(window, fonts, level.state["components"])
 
         if result is None:
-            draw_hint(window, fonts)
+            draw_hint(window, fonts, level, notice)
         else:
             draw_feedback(window, fonts, result, next_btn, mouse)
 

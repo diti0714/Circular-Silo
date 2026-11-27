@@ -186,12 +186,21 @@ def draw_feedback(surface, fonts, result, next_btn, mouse):
         draw_text(surface, line, fonts["small"], DARK_OLIVE, (panel.x + 20, panel.y + 46 + i * 22))
 
 
-def draw_hint(surface, fonts):
+def draw_hint(surface, fonts, notice=None):
+    """The help panel under the buttons. `notice` ({"text", "good"}) is a Relic Wisdom message or a refusal."""
     panel = pygame.Rect(80, 488, 1040, 94)
+    if notice:
+        pygame.draw.rect(surface, PANEL, panel)
+        pygame.draw.rect(surface, GOOD if notice["good"] else BAD, panel, width=3)
+        for i, line in enumerate(wrap_text(notice["text"], fonts["small"], panel.w - 40)[:2]):
+            draw_text(surface, line, fonts["small"], DARK_OLIVE, (panel.x + 20, panel.y + 12 + i * 26))
+        draw_text(surface, "[I] inspect   [1-4] choose   [T] hint   [ESC] menu", fonts["tiny"], OLIVE_GREEN,
+                  (panel.centerx, panel.y + 74), "center")
+        return
     pygame.draw.rect(surface, FADED, panel, width=3)
     draw_text(surface, "Inspect the object, then choose where it goes.", fonts["small"], DARK_OLIVE,
               (panel.centerx, panel.y + 30), "center")
-    draw_text(surface, "[I] inspect     [1-4] choose     [ESC] back to menu", fonts["small"], OLIVE_GREEN,
+    draw_text(surface, "[I] inspect    [1-4] choose    [T] relic hint    [ESC] back to menu", fonts["small"], OLIVE_GREEN,
               (panel.centerx, panel.y + 60), "center")
 
 
@@ -245,8 +254,11 @@ def run_level_1(window, state):
         "tiny": get_font(20),
     }
 
+    from hintscreen import hint_screen   # imported here because hintscreen itself imports this module
+
     level = Level1(state)
     obj = level.next_object()
+    notice = None          # a Relic Wisdom message (or a refusal), shown in the bottom panel
     inspected = False
     result = None
     card_x = CARD_START_X
@@ -254,6 +266,7 @@ def run_level_1(window, state):
     t = 0
 
     inspect_btn = Btn((520, 337, 160, 36), "INSPECT [I]")
+    hint_btn = Btn((700, 337, 180, 36), "HINT [T]")
     next_btn = Btn((910, 494, 190, 34), "NEXT [SPACE]")
     decision_buttons = []
     for i, name in enumerate(DECISIONS):
@@ -273,10 +286,13 @@ def run_level_1(window, state):
                 sys.exit()
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
+                    level.abandon()
                     return "menu"
                 if result is None:
                     if event.key == pygame.K_i:
                         action = ("inspect",)
+                    elif event.key == pygame.K_t:
+                        action = ("hint",)
                     elif event.key in KEYS:
                         action = ("choose", KEYS.index(event.key))
                 elif event.key in (pygame.K_SPACE, pygame.K_RETURN):
@@ -285,6 +301,8 @@ def run_level_1(window, state):
                 if result is None:
                     if inspect_btn.hit(event.pos):
                         action = ("inspect",)
+                    elif hint_btn.hit(event.pos):
+                        action = ("hint",)
                     for i, button in enumerate(decision_buttons):
                         if button.hit(event.pos):
                             action = ("choose", i)
@@ -294,7 +312,10 @@ def run_level_1(window, state):
         if action and ready:
             if action[0] == "inspect" and result is None:
                 inspected = True
+            elif action[0] == "hint" and result is None:
+                notice = hint_screen(window, fonts, level, clock, cant_help="sorting") or notice
             elif action[0] == "choose" and result is None:
+                notice = None
                 result = level.decide(DECISIONS[action[1]])
                 inspected = True   # show the clues afterwards so the player can learn from them
             elif action[0] == "next" and result is not None:
@@ -303,6 +324,7 @@ def run_level_1(window, state):
                 obj = level.next_object()
                 inspected = False
                 result = None
+                notice = None
                 card_x = CARD_START_X
 
         # ---- update -----------------------------------------------------------
@@ -329,9 +351,13 @@ def run_level_1(window, state):
         inspect_btn.draw(window, fonts, mouse, enabled=(result is None and ready))
         for button in decision_buttons:
             button.draw(window, fonts, mouse, enabled=(result is None and ready))
+        hint_btn.label = f"HINT [T] x{len(state['hint_pouch'])}"
+        hint_btn.draw(window, fonts, mouse, enabled=(result is None and ready and bool(state["hint_pouch"])))
+        if result is None and level.hint_target:      # a Relic Wisdom hint has marked the right destination
+            pygame.draw.rect(window, GOLD, decision_buttons[DECISIONS.index(level.hint_target)].rect.inflate(12, 12), width=4)
 
         if result is None:
-            draw_hint(window, fonts)
+            draw_hint(window, fonts, notice)
         else:
             draw_feedback(window, fonts, result, next_btn, mouse)
 

@@ -44,9 +44,9 @@ PARTS = {
     "Burnt-out microwave": [_p("Transformer", G), _p("Motor", B, "Fused solid"), _p("Wiring", G),
                             _p("Circuit board", B, "Scorched black"), _p("Switch", G)],
     "Cracked laptop": [_p("Screen", B, "Shattered"), _p("Circuit board", B, "Burnt out"),
-                       _p("Battery", G), _p("Keyboard", G), _p("Memory chip", G)],
+                       _p("Battery", G), _p("Keyboard", B, "Keys fused by a spill"), _p("Memory chip", G)],
     "Snapped bicycle": [_p("Frame", B, "Snapped in two"), _p("Gears", G), _p("Chain", G),
-                        _p("Wheels", G), _p("Brake cable", B, "Snapped and frayed")],
+                        _p("Wheels", G), _p("Brake cable", G)],
     "Ruined speaker box": [_p("Speaker", B, "Cone is torn"), _p("Magnet", G), _p("Wiring", G),
                            _p("Cabinet", B, "Warped and split"), _p("Circuit board", G)],
     "Rusted washing drum": [_p("Drum", B, "Rusted through"), _p("Motor", G), _p("Pump", G),
@@ -126,6 +126,11 @@ class Level2:
         self.complete = False
         self.dropback = False
         self._recent = []
+        self.state.setdefault("hint_pouch", [])
+        self.hint_note = None        # what a Relic Wisdom hint said about the next objects (kept for a few objects)
+        self.hint_this_one = False   # the current object is the one the hint pointed to
+        self._hint_given = None      # (pouch index, hint) while the note is active, so leaving can give it back
+        self.hints_used = 0
 
         # stats for the end-of-level screen
         self.objects_done = 0
@@ -158,12 +163,75 @@ class Level2:
                         "from_pile": from_pile, "parts": parts}
         self.selected = set()
         self.awaiting_next = False
+        self._advance_hint(name)
         return self.current
+
+    # ---- Relic Wisdom (the Music player shows which of the next objects has the most usable parts) ------------
+    HINT_TYPES = ("recoverable_parts", "player_choice")
+    HINT_LOOKAHEAD = 3
+
+    def _upcoming(self):
+        """The objects waiting in the Recover pile after the current one (new salvage can't be predicted)."""
+        return list(self.state["recover_pile"][:self.HINT_LOOKAHEAD])
+
+    def hint_usable(self, hint_type):
+        return (hint_type in self.HINT_TYPES and self.current is not None and not self.awaiting_next
+                and self.hint_note is None and len(self._upcoming()) >= 2)
+
+    def use_hint(self, pouch_index, choice=None):
+        """Use a hint from the pouch. Returns {"ok": bool, "message": str}."""
+        pouch = self.state["hint_pouch"]
+        if not 0 <= pouch_index < len(pouch):
+            return {"ok": False, "message": "There is no hint there."}
+        hint = pouch[pouch_index]
+        if hint["type"] not in self.HINT_TYPES:
+            return {"ok": False, "message": f"{hint['relic']} wisdom can't help with recovery. Keep it for later."}
+        if self.current is None or self.awaiting_next:
+            return {"ok": False, "message": "There is no object to use it on."}
+        if self.hint_note is not None:
+            return {"ok": False, "message": "Your last hint still applies to the next objects."}
+        names = self._upcoming()
+        if len(names) < 2:
+            return {"ok": False, "message": "Not enough objects are waiting to compare. Try again when more arrive."}
+        counts = {n: sum(1 for p in PARTS[n] if p["good"]) for n in names}
+        best = max(counts.values())
+        leaders = [n for n in names if counts[n] == best]
+        total = len(names)
+        if len(leaders) == 1:
+            text = f"{hint['relic']} wisdom: of the next {total}, the {leaders[0]} has the most usable parts ({best})."
+        else:
+            text = (f"{hint['relic']} wisdom: of the next {total}, {' and '.join(leaders)} "
+                    f"tie for the most usable parts ({best} each).")
+        pouch.pop(pouch_index)
+        self._hint_given = (pouch_index, hint)
+        self.hint_note = {"text": text, "leaders": leaders, "left": total}
+        self.hints_used += 1
+        return {"ok": True, "message": text, "leaders": leaders}
+
+    def _advance_hint(self, name):
+        """A new object has arrived: the hint note counts down, and flags the object it pointed to."""
+        self.hint_this_one = False
+        if self.hint_note is None:
+            return
+        self.hint_note["left"] -= 1
+        if name in self.hint_note["leaders"]:
+            self.hint_this_one = True
+            self.hint_note = None
+            self._hint_given = None
+        elif self.hint_note["left"] <= 0:
+            self.hint_note = None
+            self._hint_given = None
 
     def abandon(self):
         """The player leaves mid-object: an object taken from the Recover pile goes back to its front."""
         if self.current is not None and not self.awaiting_next and self.current["from_pile"]:
             self.state["recover_pile"].insert(0, self.current["name"])
+        if self._hint_given is not None:                 # a hint whose note is still active is given back
+            index, hint = self._hint_given
+            self.state["hint_pouch"].insert(min(index, len(self.state["hint_pouch"])), hint)
+            self.hints_used -= 1
+            self._hint_given = None
+            self.hint_note = None
         self.current = None
         self.selected = set()
 

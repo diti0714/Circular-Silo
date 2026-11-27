@@ -6,6 +6,7 @@ from level2 import run_level_2
 from level3 import run_level_3
 from level4 import run_level_4
 from level5 import run_level_5
+from relics import run_relic_collection
 from settings import get_font
 
 pygame.init()
@@ -123,7 +124,8 @@ def main_menu():
         bg_img = None
 
     play_button = PixelButton("PLAY", x=WIDTH // 2, y=465, width=140, height=45, font=button_font)
-    quit_button = PixelButton("QUIT", x=WIDTH // 2, y=525, width=140, height=45, font=button_font)
+    relics_button = PixelButton("RELICS", x=WIDTH // 2 - 90, y=525, width=170, height=45, font=button_font)
+    quit_button = PixelButton("QUIT", x=WIDTH // 2 + 90, y=525, width=140, height=45, font=button_font)
 
     clock = pygame.time.Clock()
 
@@ -149,9 +151,11 @@ def main_menu():
 
         # Update and Draw Buttons
         play_button.check_hover(mouse_pos)
+        relics_button.check_hover(mouse_pos)
         quit_button.check_hover(mouse_pos)
 
         play_button.draw(window)
+        relics_button.draw(window)
         quit_button.draw(window)
 
         # Event Loop
@@ -162,6 +166,9 @@ def main_menu():
 
             if play_button.is_clicked(mouse_pos, event):
                 play_current_level()
+
+            if relics_button.is_clicked(mouse_pos, event):
+                run_relic_collection(window, game_state)
 
             if quit_button.is_clicked(mouse_pos, event):
                 pygame.quit()

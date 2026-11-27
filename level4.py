@@ -7,6 +7,7 @@ from level1 import (BAD, BG_YELLOW, CARD_START_X, DARK_OLIVE, FADED, GOLD, GOOD,
                     WIDTH, Btn, draw_text, draw_top_bar, wrap_text)
 from level2 import _wait_for_key
 from level3 import draw_fit, draw_job_card, draw_parts_box, relic_screen
+from hintscreen import hint_screen as shared_hint_screen
 from level4_logic import CHOICE_LABELS, DROPBACK_BELOW, LEVEL_START, Level4
 from settings import get_font
 
@@ -229,44 +230,8 @@ def choice_screen(window, fonts, level, clock):
 
 
 def hint_screen(window, fonts, level, clock):
-    """Pick a Relic Wisdom hint from the pouch. Returns a notice dict for the bottom panel, or None."""
-    keys = [pygame.K_1, pygame.K_2, pygame.K_3]
-    while True:
-        pouch = level.state["hint_pouch"]
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
-            if event.type == pygame.KEYDOWN:
-                if event.key in (pygame.K_ESCAPE, pygame.K_t) or not pouch:
-                    return None
-                if event.key in keys and keys.index(event.key) < len(pouch):
-                    index = keys.index(event.key)
-                    choice = None
-                    if pouch[index]["type"] == "player_choice" and level.hint_usable("player_choice"):
-                        choice = choice_screen(window, fonts, level, clock)
-                        if choice is None:
-                            continue
-                    res = level.use_hint(index, choice)
-                    return {"text": res["message"], "good": res["ok"]}
-        window.fill(BG_YELLOW)
-        draw_text(window, "RELIC WISDOM", fonts["big"], GOLD, (WIDTH // 2, 70), "center")
-        if not pouch:
-            draw_text(window, "Your hint pouch is empty. Restore relics to earn hints.", fonts["small"], DARK_OLIVE,
-                      (WIDTH // 2, 200), "center")
-        y = 150
-        for i, hint in enumerate(pouch):
-            usable = level.hint_usable(hint["type"])
-            color = DARK_OLIVE if usable else FADED
-            draw_text(window, f"{i + 1}. {hint['relic']}", fonts["mid"], GOLD if usable else FADED, (100, y))
-            for line in wrap_text(hint["text"] + ("" if usable else "  (can't help with this repair)"), fonts["small"], 960)[:2]:
-                y += 30
-                draw_text(window, line, fonts["small"], color, (130, y))
-            y += 46
-        draw_text(window, "Press a number to use a hint (each can be used once), or ESC to go back", fonts["small"],
-                  OLIVE_GREEN, (WIDTH // 2, HEIGHT - 60), "center")
-        pygame.display.flip()
-        clock.tick(60)
+    """Pick a Relic Wisdom hint from the pouch (the Data drive also asks which hint you want)."""
+    return shared_hint_screen(window, fonts, level, clock, choose=choice_screen)
 
 
 # ---- end screens -----------------------------------------------------------------------------------------------------
