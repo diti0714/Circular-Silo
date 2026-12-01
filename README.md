@@ -163,7 +163,6 @@ The selected destination determines what happens next.
 
 About 1 in 8 objects is a relic. A relic looks different from ordinary objects (a faint glow or a "?" tag) and has a short description when inspected. Examples are a mechanical pocket watch, a handheld music player, an instant camera, a toy robot, a children's travel book, a hand-crank radio, a data drive and a compass. The correct decision for a relic is almost always Repair, so the player has to notice it. Incinerating a relic costs more points than a normal mistake because irreplaceable history is lost.
 
-Optionally, a Silo Inspector may check the workshop at random. When a relic arrives, the player chooses between handing it to the authorities (safe, small points, relic lost) and restoring it quietly (large reward, but a chance of an inspection penalty).
 
 Level 1 Scoring
 
